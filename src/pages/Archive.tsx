@@ -15,7 +15,7 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ArchiveListSkeleton } from "@/components/ui/page-skeleton";
 import { Archive as ArchiveIcon } from "lucide-react";
 
@@ -85,27 +85,6 @@ function useArchivedTasks() {
   });
 }
 
-function useArchivedProducts() {
-  return useQuery({
-    queryKey: ["archived-products"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("radar_produtos")
-        .select("id, nome, fornecedor")
-        .eq("stage", "arquivado")
-        .order("updated_at", { ascending: false });
-      if (error) throw error;
-      return (data || []).map(
-        (p: { id: string; nome: string; fornecedor: string }): ArchivedItem => ({
-          id: p.id,
-          title: p.nome,
-          sub: p.fornecedor,
-        }),
-      );
-    },
-  });
-}
-
 function ItemRow({
   item,
   onRestore,
@@ -146,17 +125,15 @@ function ItemRow({
   );
 }
 
-type ArchiveTable = "notes" | "projects" | "tasks" | "radar_produtos";
+type ArchiveTable = "notes" | "projects" | "tasks";
 
 export default function Archive() {
   const queryClient = useQueryClient();
   const notes = useArchivedNotes();
   const projects = useArchivedProjects();
   const tasks = useArchivedTasks();
-  const products = useArchivedProducts();
 
   const [deleteTarget, setDeleteTarget] = useState<{ table: ArchiveTable; id: string } | null>(null);
-  const [productSearch, setProductSearch] = useState("");
   const [restoreAllTarget, setRestoreAllTarget] = useState<{ table: ArchiveTable; items: ArchivedItem[] } | null>(null);
   const [restoringAll, setRestoringAll] = useState(false);
 
@@ -168,15 +145,8 @@ export default function Archive() {
       } else if (table === "notes") {
         const { error } = await supabase.from("notes").update({ archived: false }).eq("id", id);
         if (error) throw error;
-      } else if (table === "projects") {
-        const { error } = await supabase.from("projects").update({ archived: false }).eq("id", id);
-        if (error) throw error;
       } else {
-        // radar_produtos: volta para 'aprovado'
-        const { error } = await supabase
-          .from("radar_produtos")
-          .update({ stage: "aprovado", stage_entered_at: new Date().toISOString() })
-          .eq("id", id);
+        const { error } = await supabase.from("projects").update({ archived: false }).eq("id", id);
         if (error) throw error;
       }
     },
@@ -184,11 +154,9 @@ export default function Archive() {
       queryClient.invalidateQueries({ queryKey: ["archived-notes"] });
       queryClient.invalidateQueries({ queryKey: ["archived-projects"] });
       queryClient.invalidateQueries({ queryKey: ["archived-tasks"] });
-      queryClient.invalidateQueries({ queryKey: ["archived-products"] });
       queryClient.invalidateQueries({ queryKey: ["notes"] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      queryClient.invalidateQueries({ queryKey: ["radar-produtos"] });
       toast.success("Item restaurado!");
     },
   });
@@ -203,8 +171,6 @@ export default function Archive() {
       queryClient.invalidateQueries({ queryKey: ["archived-notes"] });
       queryClient.invalidateQueries({ queryKey: ["archived-projects"] });
       queryClient.invalidateQueries({ queryKey: ["archived-tasks"] });
-      queryClient.invalidateQueries({ queryKey: ["archived-products"] });
-      queryClient.invalidateQueries({ queryKey: ["radar-produtos"] });
       toast.success("Item excluído permanentemente.");
     },
   });
@@ -236,11 +202,9 @@ export default function Archive() {
       queryClient.invalidateQueries({ queryKey: ["archived-notes"] });
       queryClient.invalidateQueries({ queryKey: ["archived-projects"] });
       queryClient.invalidateQueries({ queryKey: ["archived-tasks"] });
-      queryClient.invalidateQueries({ queryKey: ["archived-products"] });
       queryClient.invalidateQueries({ queryKey: ["notes"] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      queryClient.invalidateQueries({ queryKey: ["radar-produtos"] });
 
       if (result.failCount === 0) {
         toast.success(`${result.successCount} itens restaurados`);
@@ -270,8 +234,6 @@ export default function Archive() {
           <p className="text-sm">Nenhum item arquivado.</p>
         </div>
       );
-
-    const typeLabel = table === "notes" ? "notas" : table === "projects" ? "projetos" : table === "tasks" ? "tarefas" : "itens";
 
     return (
       <div className="flex flex-col gap-3">
@@ -311,17 +273,6 @@ export default function Archive() {
       </div>
     );
   };
-
-  const filteredProducts = useMemo(() => {
-    const all = products?.data ?? [];
-    const term = productSearch.trim().toLowerCase();
-    if (!term) return all;
-    return all.filter(
-      (p) =>
-        p.title.toLowerCase().includes(term) ||
-        (p.sub ?? "").toLowerCase().includes(term),
-    );
-  }, [products?.data, productSearch]);
 
   return (
     <PageTransition>
@@ -365,7 +316,7 @@ export default function Archive() {
             <AlertDialogHeader>
               <AlertDialogTitle>Restaurar todos os itens?</AlertDialogTitle>
               <AlertDialogDescription>
-                Isso restaurará {restoreAllTarget?.items.length} {restoreAllTarget?.table === "notes" ? "nota" : restoreAllTarget?.table === "projects" ? "projeto" : restoreAllTarget?.table === "tasks" ? "tarefa" : "item"}{restoreAllTarget?.items.length !== 1 ? "s" : ""} arquivado{restoreAllTarget?.items.length !== 1 ? "s" : ""}.
+                Isso restaurará {restoreAllTarget?.items.length} {restoreAllTarget?.table === "notes" ? "nota" : restoreAllTarget?.table === "projects" ? "projeto" : "tarefa"}{restoreAllTarget?.items.length !== 1 ? "s" : ""} arquivado{restoreAllTarget?.items.length !== 1 ? "s" : ""}.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

@@ -7,8 +7,6 @@ import {
   Archive,
   LogOut,
   Sparkles,
-  Crosshair,
-  ShoppingCart,
   Settings as SettingsIcon,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";

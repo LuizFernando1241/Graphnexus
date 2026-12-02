@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, Link2, X, ArrowRight, StickyNote, CheckSquare, FolderKanban, Crosshair, ExternalLink } from "lucide-react";
+import { Sparkles, Link2, X, ArrowRight, StickyNote, CheckSquare, FolderKanban, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -14,16 +14,15 @@ import {
 } from "@/lib/api/embedding";
 
 const TYPE_ICON: Record<EmbedEntityType, React.ComponentType<{ className?: string }>> = {
-  note: StickyNote, task: CheckSquare, project: FolderKanban, produto: Crosshair,
+  note: StickyNote, task: CheckSquare, project: FolderKanban,
 };
 const TYPE_LABEL: Record<EmbedEntityType, string> = {
-  note: "Nota", task: "Tarefa", project: "Projeto", produto: "Produto",
+  note: "Nota", task: "Tarefa", project: "Projeto",
 };
 const TYPE_ROUTE: Record<EmbedEntityType, (id: string) => string> = {
   note: (id) => `/notes/${id}`,
   task: (id) => `/tasks/${id}`,
   project: (id) => `/projects/${id}`,
-  produto: () => `/radar`,
 };
 
 interface Props {
@@ -35,10 +34,9 @@ async function fetchOtherTitle(s: LinkSuggestion, self: { type: EmbedEntityType;
   const other = s.source_type === self.type && s.source_id === self.id
     ? { type: s.target_type, id: s.target_id }
     : { type: s.source_type, id: s.source_id };
-  const table = other.type === "produto" ? "radar_produtos" : other.type === "note" ? "notes" : other.type === "task" ? "tasks" : "projects";
-  const col = other.type === "produto" ? "nome" : "title";
-  const { data } = await supabase.from(table).select(`id,${col}`).eq("id", other.id).maybeSingle();
-  return { ...other, title: (data as Record<string, string> | null)?.[col] || "(sem título)" };
+  const table = other.type === "note" ? "notes" : other.type === "task" ? "tasks" : "projects";
+  const { data } = await supabase.from(table).select("id,title").eq("id", other.id).maybeSingle();
+  return { ...other, title: data?.title || "(sem título)" };
 }
 
 export function RelatedSuggestions({ entityType, entityId }: Props) {
@@ -68,7 +66,6 @@ export function RelatedSuggestions({ entityType, entityId }: Props) {
       qc.invalidateQueries({ queryKey: ["link-suggestions"] });
       qc.invalidateQueries({ queryKey: ["link-suggestions-count"] });
       qc.invalidateQueries({ queryKey: ["entity_links"] });
-      qc.invalidateQueries({ queryKey: ["radar-entity-links"] });
       toast.success("Vínculo criado");
     },
     onError: () => toast.error("Erro ao vincular"),

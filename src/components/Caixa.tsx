@@ -102,9 +102,10 @@ function kindLabel(k: Kind) {
 interface CaixaProps {
   externalOpen?: boolean;
   onExternalOpenChange?: (open: boolean) => void;
+  captureRequest?: { id: number; text: string } | null;
 }
 
-export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
+export function Caixa({ externalOpen, onExternalOpenChange, captureRequest }: CaixaProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -139,20 +140,24 @@ export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
 
   useEffect(() => {
     if (open) {
-      setTimeout(() => textareaRef.current?.focus(), 50);
-    } else {
-      speech.stop();
-      // reset depois de fechar
-      setTimeout(() => { setText(""); setDrafts(null); setThinking(false); }, 200);
+      const timer = setTimeout(() => textareaRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
     }
+    speech.stop();
+    const timer = setTimeout(() => {
+      setText("");
+      setDrafts(null);
+      setThinking(false);
+    }, 200);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // ---------------- Fallback local instantâneo ----------------
-  const localDraft: Draft | null = useMemo(() => {
-    if (!text.trim()) return null;
+  const makeLocalDraft = useCallback((value: string): Draft | null => {
+    if (!value.trim()) return null;
     const projList = projects.map((p) => ({ id: p.id, title: p.title }));
-    const parsed = parseTaskInput(text, projList);
+    const parsed = parseTaskInput(value, projList);
     return {
       kind: "task",
       title: parsed.title,
@@ -165,11 +170,13 @@ export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
       project_id: parsed.project_match?.id ?? null,
       tags: parsed.tags,
     };
-  }, [text, projects]);
+  }, [projects]);
+
+  const localDraft = useMemo(() => makeLocalDraft(text), [makeLocalDraft, text]);
 
   // ---------------- Chamada à IA ----------------
-  async function analyze() {
-    const t = text.trim();
+  const analyze = useCallback(async (textOverride?: string) => {
+    const t = (textOverride ?? text).trim();
     if (!t) return;
     setThinking(true);
     setDrafts(null);
@@ -189,8 +196,9 @@ export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
       if (error) throw error;
       const result = data as { drafts?: Draft[]; error?: string };
       if (result?.error || !result?.drafts?.length) {
-        if (localDraft) {
-          setDrafts([localDraft]);
+        const fallback = makeLocalDraft(t);
+        if (fallback) {
+          setDrafts([fallback]);
           toast.info("IA indisponível — usei o modo rápido.");
         } else {
           toast.error("Não consegui interpretar. Tente reescrever.");
@@ -200,8 +208,9 @@ export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
       }
     } catch (e) {
       console.error("capture invoke error", e);
-      if (localDraft) {
-        setDrafts([localDraft]);
+      const fallback = makeLocalDraft(t);
+      if (fallback) {
+        setDrafts([fallback]);
         toast.info("IA indisponível — usei o modo rápido.");
       } else {
         toast.error("Falha ao chamar a IA.");
@@ -209,7 +218,23 @@ export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
     } finally {
       setThinking(false);
     }
-  }
+  }, [makeLocalDraft, projects, text]);
+
+  const analyzeRef = useRef(analyze);
+  useEffect(() => {
+    analyzeRef.current = analyze;
+  }, [analyze]);
+
+  const lastCaptureRequest = useRef<number | null>(null);
+  useEffect(() => {
+    if (!open || !captureRequest || lastCaptureRequest.current === captureRequest.id) return;
+    lastCaptureRequest.current = captureRequest.id;
+    setText(captureRequest.text);
+    setDrafts(null);
+    if (!captureRequest.text.trim()) return;
+    const timer = setTimeout(() => void analyzeRef.current(captureRequest.text), 0);
+    return () => clearTimeout(timer);
+  }, [captureRequest, open]);
 
   // ---------------- Criação + Desfazer ----------------
   async function createOne(d: Draft): Promise<{ kind: Kind; id: string }> {
@@ -245,6 +270,7 @@ export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
     qc.invalidateQueries({ queryKey: ["tasks"] });
     qc.invalidateQueries({ queryKey: ["notes"] });
     qc.invalidateQueries({ queryKey: ["projects"] });
+    qc.invalidateQueries({ queryKey: ["dashboard"] });
   }
 
   async function acceptAll() {
@@ -276,6 +302,7 @@ export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
         }
       }
       qc.invalidateQueries({ queryKey: ["entity_links"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
 
       const label = created.length === 1
         ? `${kindLabel(created[0].kind)} criada`
@@ -434,7 +461,7 @@ export function Caixa({ externalOpen, onExternalOpenChange }: CaixaProps) {
                   </Button>
                 </>
               ) : (
-                <Button size="sm" onClick={analyze} disabled={!text.trim() || thinking} className="gap-1.5">
+                <Button size="sm" onClick={() => analyze()} disabled={!text.trim() || thinking} className="gap-1.5">
                   <Sparkles className="h-3.5 w-3.5" />
                   Analisar
                 </Button>

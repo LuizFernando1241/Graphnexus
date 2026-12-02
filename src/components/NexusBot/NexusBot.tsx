@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Bot, Plus, Send, Loader2, FileText, CheckSquare, FolderKanban, Package } from "lucide-react";
+import { Bot, Plus, Send, Loader2, FileText, CheckSquare, FolderKanban } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { FloatingWindow } from "@/components/ui/floating-window";
@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 
 interface EntityRef {
-  entity_type: "note" | "task" | "project" | "produto" | string;
+  entity_type: "note" | "task" | "project";
   entity_id: string;
   title: string;
   preview?: string;
@@ -38,7 +38,6 @@ function entityHref(e: EntityRef): string {
     case "note": return `/notes/${e.entity_id}`;
     case "task": return `/tasks/${e.entity_id}`;
     case "project": return `/projects/${e.entity_id}`;
-    case "produto": return `/radar`;
     default: return "/";
   }
 }
@@ -48,7 +47,6 @@ function entityIcon(type: string) {
     case "note": return FileText;
     case "task": return CheckSquare;
     case "project": return FolderKanban;
-    case "produto": return Package;
     default: return FileText;
   }
 }
@@ -58,7 +56,6 @@ function entityLabel(type: string) {
     case "note": return "Nota";
     case "task": return "Tarefa";
     case "project": return "Projeto";
-    case "produto": return "Produto";
     default: return type;
   }
 }
@@ -73,7 +70,14 @@ export function NexusBot() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((message) => ({
+            ...message,
+            entities: Array.isArray(message.entities)
+              ? message.entities.filter((entity: EntityRef) => ["note", "task", "project"].includes(entity.entity_type))
+              : undefined,
+          }));
+        }
       }
     } catch {/* ignore */}
     return [WELCOME];
@@ -132,7 +136,7 @@ export function NexusBot() {
         id: crypto.randomUUID(),
         role: "assistant",
         content: data?.message?.content ?? "(sem resposta)",
-        entities: data?.entities ?? [],
+        entities: (data?.entities ?? []).filter((entity: EntityRef) => ["note", "task", "project"].includes(entity.entity_type)),
       };
       setMessages((m) => [...m, reply]);
     } catch (e) {

@@ -1,4 +1,4 @@
-import { Settings as SettingsIcon, Crosshair, Sparkles, Loader2 } from "lucide-react";
+import { Settings as SettingsIcon, Sparkles, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -52,7 +52,7 @@ export default function Settings() {
               <div>
                 <h2 className="font-semibold text-lg">Indexação semântica</h2>
                 <p className="text-sm text-muted-foreground mt-1">
-                  A IA mantém um índice do seu conteúdo para identificar relações entre notas, tarefas, projetos e produtos.
+                  A IA mantém um índice do seu conteúdo para identificar relações entre notas, tarefas e projetos.
                   Itens novos ou editados são indexados automaticamente. Use a reindexação para processar tudo de uma vez
                   (recomendado na primeira vez).
                 </p>

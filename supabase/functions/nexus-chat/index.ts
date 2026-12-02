@@ -1,4 +1,4 @@
-// NexusBot: chat assistant with tools over user's notes/tasks/projects/produtos
+// NexusBot: chat assistant with tools over user's notes/tasks/projects
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -134,11 +134,10 @@ const TABLE: Record<string, string> = {
   note: "notes",
   task: "tasks",
   project: "projects",
-  produto: "radar_produtos",
 };
 
-function titleField(type: string) {
-  return type === "produto" ? "nome" : "title";
+function titleField(_type: string) {
+  return "title";
 }
 
 async function embedQuery(query: string, apiKey: string): Promise<number[]> {
@@ -162,6 +161,7 @@ async function enrichEntities(
 ): Promise<EntityRef[]> {
   const grouped: Record<string, string[]> = {};
   rows.forEach((r) => {
+    if (!TABLE[r.entity_type]) return;
     grouped[r.entity_type] = grouped[r.entity_type] || [];
     grouped[r.entity_type].push(r.entity_id);
   });
@@ -173,7 +173,7 @@ async function enrichEntities(
       titles[`${type}:${d.id}`] = String(d[tf] ?? "(sem título)");
     });
   }
-  return rows.map((r) => ({
+  return rows.filter((r) => TABLE[r.entity_type]).map((r) => ({
     entity_type: r.entity_type,
     entity_id: r.entity_id,
     title: titles[`${r.entity_type}:${r.entity_id}`] ?? "(sem título)",
@@ -234,8 +234,6 @@ async function executeTool(
       ? `id, ${tf}, status, due_date, priority, updated_at`
       : type === "project"
       ? `id, ${tf}, status, target_date, updated_at`
-      : type === "produto"
-      ? `id, ${tf}, stage, updated_at`
       : `id, ${tf}, updated_at`;
     const { data, error } = await supabase
       .from(TABLE[type])

@@ -27,29 +27,48 @@ export function useProjects(opts?: { showArchived?: boolean }) {
       const taskCountsByProjectId = new Map<string, { total: number; done: number }>();
 
       if (projectIds.length > 0) {
-        const { data: links } = await supabase
-          .from("entity_links")
-          .select("source_id, target_id")
-          .eq("source_type", "project")
-          .eq("target_type", "task")
-          .in("source_id", projectIds);
+        const [{ data: outgoing, error: outgoingError }, { data: incoming, error: incomingError }] = await Promise.all([
+          supabase
+            .from("entity_links")
+            .select("source_id, target_id")
+            .eq("source_type", "project")
+            .eq("target_type", "task")
+            .in("source_id", projectIds),
+          supabase
+            .from("entity_links")
+            .select("source_id, target_id")
+            .eq("source_type", "task")
+            .eq("target_type", "project")
+            .in("target_id", projectIds),
+        ]);
+        if (outgoingError) throw outgoingError;
+        if (incomingError) throw incomingError;
 
-        const taskIds = Array.from(new Set((links ?? []).map((l) => l.target_id)));
+        const projectTaskPairs = [
+          ...(outgoing ?? []).map((link) => ({ projectId: link.source_id, taskId: link.target_id })),
+          ...(incoming ?? []).map((link) => ({ projectId: link.target_id, taskId: link.source_id })),
+        ];
+        const taskIds = Array.from(new Set(projectTaskPairs.map((pair) => pair.taskId)));
         let tasksData: Array<{ id: string; status: string }> = [];
         if (taskIds.length > 0) {
-          const { data } = await supabase
+          const { data, error } = await supabase
             .from("tasks")
             .select("id, status")
             .in("id", taskIds);
+          if (error) throw error;
           tasksData = data ?? [];
         }
 
-        const statusMap = new Map(tasksData.map((t) => [t.id, t.status]));
-        for (const link of links ?? []) {
-          const existing = taskCountsByProjectId.get(link.source_id) ?? { total: 0, done: 0 };
+        const statusMap = new Map(tasksData.map((task) => [task.id, task.status]));
+        const countedPairs = new Set<string>();
+        for (const pair of projectTaskPairs) {
+          const pairKey = `${pair.projectId}:${pair.taskId}`;
+          if (countedPairs.has(pairKey)) continue;
+          countedPairs.add(pairKey);
+          const existing = taskCountsByProjectId.get(pair.projectId) ?? { total: 0, done: 0 };
           existing.total += 1;
-          if (statusMap.get(link.target_id) === "done") existing.done += 1;
-          taskCountsByProjectId.set(link.source_id, existing);
+          if (statusMap.get(pair.taskId) === "done") existing.done += 1;
+          taskCountsByProjectId.set(pair.projectId, existing);
         }
       }
 

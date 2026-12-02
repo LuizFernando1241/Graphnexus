@@ -7,7 +7,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-type EntityType = "note" | "task" | "project" | "produto";
+type EntityType = "note" | "task" | "project";
 
 interface ReqBody {
   entity_type?: EntityType;
@@ -70,7 +70,10 @@ Deno.serve(async (req) => {
     if (embErr) throw embErr;
     if (!allEmb || allEmb.length < 2) return json({ ok: true, created: 0, reason: "insufficient_embeddings" });
 
-    const all = (allEmb as EmbRow[]).map((r) => ({ ...r, vec: parseVec(r.embedding) }));
+    const all = (allEmb as EmbRow[])
+      .filter((r) => r.entity_type === "note" || r.entity_type === "task" || r.entity_type === "project")
+      .map((r) => ({ ...r, vec: parseVec(r.embedding) }));
+    if (all.length < 2) return json({ ok: true, created: 0, reason: "insufficient_embeddings" });
 
     // Pick sources: either the specific entity, or the 20 most recently updated
     let sources = all;
@@ -81,13 +84,10 @@ Deno.serve(async (req) => {
       sources = [...all].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 20);
     }
 
-    // Existing links (entity_links + radar_entity_links) to skip already-linked pairs
+    // Existing links to skip already-linked pairs
     const { data: existingLinks } = await supabase
       .from("entity_links")
       .select("source_type,source_id,target_type,target_id");
-    const { data: existingRadar } = await supabase
-      .from("radar_entity_links")
-      .select("produto_id,entity_type,entity_id");
 
     const linkedSet = new Set<string>();
     const pairKey = (a: { t: string; i: string }, b: { t: string; i: string }) => {
@@ -96,9 +96,6 @@ Deno.serve(async (req) => {
     };
     for (const l of existingLinks ?? []) {
       linkedSet.add(pairKey({ t: l.source_type, i: l.source_id }, { t: l.target_type, i: l.target_id }));
-    }
-    for (const l of existingRadar ?? []) {
-      linkedSet.add(pairKey({ t: "produto", i: l.produto_id }, { t: l.entity_type, i: l.entity_id }));
     }
 
     // Existing suggestions (any status) — never re-suggest the same pair

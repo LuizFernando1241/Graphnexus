@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StickyNote, CheckSquare, FolderKanban, Search, Crosshair } from "lucide-react";
+import { StickyNote, CheckSquare, FolderKanban, Search } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -10,18 +10,18 @@ import { Input } from "@/components/ui/input";
 import type { EntityType } from "@/types/entities";
 import { useMultiEntitySearch } from "@/hooks/useEntitySearch";
 
-const TYPE_ICONS: Record<EntityType, React.ElementType> = {
+type LinkEntityType = Exclude<EntityType, "product">;
+
+const TYPE_ICONS: Record<LinkEntityType, React.ElementType> = {
   note: StickyNote,
   task: CheckSquare,
   project: FolderKanban,
-  product: Crosshair,
 };
 
-const TYPE_LABELS: Record<EntityType, string> = {
+const TYPE_LABELS: Record<LinkEntityType, string> = {
   note: "Nota",
   task: "Tarefa",
   project: "Projeto",
-  product: "Produto",
 };
 
 interface LinkPickerProps {
@@ -47,7 +47,7 @@ export function LinkPicker({ open, onOpenChange, excludeId, onSelect }: LinkPick
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar notas, tarefas, projetos, produtos..."
+            placeholder="Buscar notas, tarefas e projetos..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -62,7 +62,8 @@ export function LinkPicker({ open, onOpenChange, excludeId, onSelect }: LinkPick
             <p className="text-sm text-muted-foreground py-4 text-center">Nenhum resultado</p>
           )}
           {filtered.map((item) => {
-            const Icon = TYPE_ICONS[item.type];
+            const itemType = item.type as LinkEntityType;
+            const Icon = TYPE_ICONS[itemType];
             return (
               <button
                 key={`${item.type}-${item.id}`}
@@ -80,7 +81,7 @@ export function LinkPicker({ open, onOpenChange, excludeId, onSelect }: LinkPick
                     {item.title}
                   </span>
                 </div>
-                <span className="text-xs text-muted-foreground">{TYPE_LABELS[item.type]}</span>
+                <span className="text-xs text-muted-foreground">{TYPE_LABELS[itemType]}</span>
               </button>
             );
           })}

@@ -1,4 +1,4 @@
-// Embed an entity (note/task/project/produto) into entity_embeddings
+// Embed an entity (note/task/project) into entity_embeddings
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -7,7 +7,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-type EntityType = "note" | "task" | "project" | "produto";
+type EntityType = "note" | "task" | "project";
 
 interface ReqBody {
   entity_type: EntityType;
@@ -37,20 +37,13 @@ function buildText(type: EntityType, row: Record<string, unknown>): string {
   if (type === "project") {
     return [`Projeto: ${row.title}`, `Status: ${row.status}`, stripHtml(row.description)].filter(Boolean).join("\n");
   }
-  // produto
-  return [
-    `Produto: ${row.nome}`,
-    row.fornecedor ? `Fornecedor: ${row.fornecedor}` : "",
-    row.stage ? `Estágio: ${row.stage}` : "",
-    row.observacoes ? `Observações: ${stripHtml(row.observacoes)}` : "",
-  ].filter(Boolean).join("\n");
+  return "";
 }
 
 const TABLE: Record<EntityType, string> = {
   note: "notes",
   task: "tasks",
   project: "projects",
-  produto: "radar_produtos",
 };
 
 Deno.serve(async (req) => {

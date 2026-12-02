@@ -11,13 +11,21 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { MobileSidebarContent } from "./MobileSidebarContent";
 import { NexusBot } from "./NexusBot/NexusBot";
 
+export interface AppLayoutOutletContext {
+  openQuickAdd: (text?: string) => void;
+}
+
 export function AppLayout() {
   useTaskDueNotifications();
   useAutoTriage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [captureRequest, setCaptureRequest] = useState<{ id: number; text: string } | null>(null);
 
-  const openQuickAdd = useCallback(() => setQuickAddOpen(true), []);
+  const openQuickAdd = useCallback((text = "") => {
+    setCaptureRequest({ id: Date.now(), text });
+    setQuickAddOpen(true);
+  }, []);
 
   useHotkeys("shift+n", (e) => {
     e.preventDefault();
@@ -30,7 +38,7 @@ export function AppLayout() {
   }, { enableOnFormTags: false });
 
   return (
-    <div className="flex bg-background h-screen w-full overflow-hidden">
+    <div className="flex h-dvh w-full overflow-hidden bg-background">
       {/* Desktop sidebar */}
       <div className="hidden md:flex">
         <AppSidebar />
@@ -61,13 +69,13 @@ export function AppLayout() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 overflow-auto p-4 md:p-6 pt-[76px] md:pt-6">
-        <Outlet />
+      <main className="flex-1 overflow-auto p-4 pb-28 pt-[76px] md:p-6">
+        <Outlet context={{ openQuickAdd }} />
       </main>
       <CommandPalette />
       <div className="fixed bottom-6 right-6 z-[60] flex flex-col items-end gap-3 pointer-events-none [&>*]:pointer-events-auto">
         <NexusBot />
-        <Caixa externalOpen={quickAddOpen} onExternalOpenChange={setQuickAddOpen} />
+        <Caixa externalOpen={quickAddOpen} onExternalOpenChange={setQuickAddOpen} captureRequest={captureRequest} />
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { Sparkles, Link2, X, Loader2, RefreshCw, ArrowRight, StickyNote, CheckSquare, FolderKanban, Crosshair, Check } from "lucide-react";
+import { Sparkles, Link2, X, Loader2, RefreshCw, ArrowRight, StickyNote, CheckSquare, FolderKanban, Check } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageTransition } from "@/components/PageTransition";
@@ -29,28 +29,25 @@ const TYPE_LABEL: Record<EmbedEntityType, string> = {
   note: "Nota",
   task: "Tarefa",
   project: "Projeto",
-  produto: "Produto",
 };
 
 const TYPE_ICON: Record<EmbedEntityType, React.ComponentType<{ className?: string }>> = {
   note: StickyNote,
   task: CheckSquare,
   project: FolderKanban,
-  produto: Crosshair,
 };
 
 const TYPE_ROUTE: Record<EmbedEntityType, (id: string) => string> = {
   note: (id) => `/notes/${id}`,
   task: (id) => `/tasks/${id}`,
   project: (id) => `/projects/${id}`,
-  produto: () => `/radar`,
 };
 
 type Titles = Record<string, string>;
 
 async function fetchTitles(suggestions: LinkSuggestion[]): Promise<Titles> {
   const buckets: Record<EmbedEntityType, Set<string>> = {
-    note: new Set(), task: new Set(), project: new Set(), produto: new Set(),
+    note: new Set(), task: new Set(), project: new Set(),
   };
   for (const s of suggestions) {
     buckets[s.source_type].add(s.source_id);
@@ -72,11 +69,6 @@ async function fetchTitles(suggestions: LinkSuggestion[]): Promise<Titles> {
       if (!buckets.project.size) return;
       const { data } = await supabase.from("projects").select("id,title").in("id", Array.from(buckets.project));
       data?.forEach((r) => (titles[`project:${r.id}`] = r.title || "(sem título)"));
-    })(),
-    (async () => {
-      if (!buckets.produto.size) return;
-      const { data } = await supabase.from("radar_produtos").select("id,nome").in("id", Array.from(buckets.produto));
-      data?.forEach((r) => (titles[`produto:${r.id}`] = r.nome || "(sem nome)"));
     })(),
   ]);
   return titles;
@@ -135,7 +127,6 @@ export default function Suggestions() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["link-suggestions"] });
       qc.invalidateQueries({ queryKey: ["entity_links"] });
-      qc.invalidateQueries({ queryKey: ["radar-entity-links"] });
       toast.success("Vínculo criado");
     },
     onError: () => toast.error("Erro ao criar vínculo"),
@@ -172,7 +163,6 @@ export default function Suggestions() {
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ["link-suggestions"] });
       qc.invalidateQueries({ queryKey: ["entity_links"] });
-      qc.invalidateQueries({ queryKey: ["radar-entity-links"] });
 
       if (result.failCount === 0) {
         toast.success(`${result.successCount} sugestões aceitas`);
@@ -248,7 +238,7 @@ export default function Suggestions() {
             <Sparkles className="h-8 w-8 mx-auto mb-3 opacity-50" />
             <p className="font-medium">Nenhuma sugestão no momento</p>
             <p className="text-sm mt-1">
-              Conforme você cria notas, tarefas, projetos e produtos, a IA identifica relações automaticamente.
+              Conforme você cria notas, tarefas e projetos, a IA identifica relações automaticamente.
             </p>
           </Card>
         ) : (

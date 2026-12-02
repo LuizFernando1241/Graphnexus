@@ -99,6 +99,20 @@ export function useQuickCreate(opts?: QuickCreateOptions) {
           tags: draft.tags,
         });
         result = { kind: "note", id: note.id, title: note.title };
+
+        const targetProjectId = draft.project_id || opts?.projectId;
+        if (targetProjectId) {
+          try {
+            await createEntityLink({
+              source_type: "note",
+              source_id: note.id,
+              target_type: "project",
+              target_id: targetProjectId,
+            });
+          } catch (e) {
+            console.warn("Failed to link note to project", e);
+          }
+        }
       } else {
         // project
         const project = await createProject({
@@ -135,6 +149,7 @@ export function useQuickCreate(opts?: QuickCreateOptions) {
       qc.invalidateQueries({ queryKey: ["notes"] });
       qc.invalidateQueries({ queryKey: ["projects"] });
       qc.invalidateQueries({ queryKey: ["entity_links"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
 
       return result;
     },

@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-export type EmbedEntityType = "note" | "task" | "project" | "produto";
+export type EmbedEntityType = "note" | "task" | "project";
 
 /**
  * Fire-and-forget: triggers (re)embedding of an entity and a scoped link scan.
@@ -49,7 +49,7 @@ export async function fetchPendingSuggestions(): Promise<LinkSuggestion[]> {
     .limit(100);
   if (error) throw error;
   return ((data ?? []) as LinkSuggestion[]).filter(
-    (s) => (s.source_type as string) !== "produto" && (s.target_type as string) !== "produto",
+    (s) => ["note", "task", "project"].includes(s.source_type) && ["note", "task", "project"].includes(s.target_type),
   );
 }
 
@@ -71,7 +71,9 @@ export async function fetchPendingSuggestionsFor(
     .eq("target_id", entity_id);
   const map = new Map<string, LinkSuggestion>();
   for (const r of [...(a ?? []), ...(b ?? [])]) map.set((r as LinkSuggestion).id, r as LinkSuggestion);
-  return Array.from(map.values()).sort((x, y) => y.score - x.score);
+  return Array.from(map.values())
+    .filter((s) => ["note", "task", "project"].includes(s.source_type) && ["note", "task", "project"].includes(s.target_type))
+    .sort((x, y) => y.score - x.score);
 }
 
 export async function dismissSuggestion(id: string) {
@@ -83,37 +85,20 @@ export async function dismissSuggestion(id: string) {
 }
 
 export async function acceptSuggestion(s: LinkSuggestion) {
-  // If either side is a produto, use radar_entity_links; else entity_links
-  const produtoSide = s.source_type === "produto"
-    ? { produto_id: s.source_id, other_type: s.target_type, other_id: s.target_id }
-    : s.target_type === "produto"
-    ? { produto_id: s.target_id, other_type: s.source_type, other_id: s.source_id }
-    : null;
+  const { error } = await supabase.from("entity_links").insert({
+    source_type: s.source_type,
+    source_id: s.source_id,
+    target_type: s.target_type,
+    target_id: s.target_id,
+    label: "Sugerido por IA",
+  });
+  if (error && !String(error.message).includes("duplicate")) throw error;
 
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) throw new Error("Not authenticated");
-
-  if (produtoSide) {
-    const { error } = await supabase.from("radar_entity_links").insert({
-      produto_id: produtoSide.produto_id,
-      user_id: uid,
-      entity_type: produtoSide.other_type,
-      entity_id: produtoSide.other_id,
-    });
-    if (error && !String(error.message).includes("duplicate")) throw error;
-  } else {
-    const { error } = await supabase.from("entity_links").insert({
-      source_type: s.source_type,
-      source_id: s.source_id,
-      target_type: s.target_type,
-      target_id: s.target_id,
-      label: "Sugerido por IA",
-    });
-    if (error && !String(error.message).includes("duplicate")) throw error;
-  }
-
-  await supabase.from("link_suggestions").update({ status: "accepted" }).eq("id", s.id);
+  const { error: updateError } = await supabase
+    .from("link_suggestions")
+    .update({ status: "accepted" })
+    .eq("id", s.id);
+  if (updateError) throw updateError;
 }
 
 export async function reindexAll(): Promise<{ queued: number }> {

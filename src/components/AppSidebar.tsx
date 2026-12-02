@@ -1,4 +1,4 @@
-import { Home, StickyNote, CheckSquare, FolderKanban, Network, Archive, LogOut, Crosshair, ShoppingCart, Settings as SettingsIcon, Sparkles } from "lucide-react";
+import { Home, StickyNote, CheckSquare, FolderKanban, Network, Archive, LogOut, Settings as SettingsIcon, Sparkles } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -42,7 +42,7 @@ export function AppSidebar() {
   };
 
   return (
-    <div className="flex h-screen shrink-0">
+    <div className="flex h-dvh shrink-0">
       <aside
         className="flex h-full flex-col border-r border-border/50 bg-sidebar/80 backdrop-blur-lg shrink-0"
         style={{ width: `${effectiveWidth}px` }}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { StickyNote, CheckSquare, FolderKanban, Search, Crosshair } from "lucide-react";
+import { StickyNote, CheckSquare, FolderKanban, Search } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -12,32 +12,31 @@ import type { EntityType } from "@/types/entities";
 import { useDebouncedValue } from "@/lib/utils";
 import { useEntitySearch } from "@/hooks/useEntitySearch";
 
+type SearchEntityType = Exclude<EntityType, "product">;
+
 interface SearchResult {
   id: string;
-  type: EntityType;
+  type: SearchEntityType;
   title: string;
   emoji?: string | null;
 }
 
-const TYPE_ICONS: Record<EntityType, React.ElementType> = {
+const TYPE_ICONS: Record<SearchEntityType, React.ElementType> = {
   note: StickyNote,
   task: CheckSquare,
   project: FolderKanban,
-  product: Crosshair,
 };
 
-const TYPE_LABELS: Record<EntityType, string> = {
+const TYPE_LABELS: Record<SearchEntityType, string> = {
   note: "Nota",
   task: "Tarefa",
   project: "Projeto",
-  product: "Produto",
 };
 
-const TYPE_ROUTES: Record<EntityType, string> = {
+const TYPE_ROUTES: Record<SearchEntityType, string> = {
   note: "/notes",
   task: "/tasks",
   project: "/projects",
-  product: "/radar",
 };
 
 export function CommandPalette() {
@@ -54,9 +53,9 @@ export function CommandPalette() {
 
   // Combine and map to SearchResult format
   const results: SearchResult[] = [
-    ...notes.map((n) => ({ id: n.id, type: "note" as EntityType, title: n.title, emoji: n.emoji })),
-    ...tasks.map((t) => ({ id: t.id, type: "task" as EntityType, title: t.title })),
-    ...projects.map((p) => ({ id: p.id, type: "project" as EntityType, title: p.title, emoji: p.emoji })),
+    ...notes.map((n) => ({ id: n.id, type: "note" as SearchEntityType, title: n.title, emoji: n.emoji })),
+    ...tasks.map((t) => ({ id: t.id, type: "task" as SearchEntityType, title: t.title })),
+    ...projects.map((p) => ({ id: p.id, type: "project" as SearchEntityType, title: p.title, emoji: p.emoji })),
   ];
 
   // Keyboard shortcut

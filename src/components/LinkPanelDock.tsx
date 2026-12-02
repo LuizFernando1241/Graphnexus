@@ -7,7 +7,6 @@ import type { EmbedEntityType } from "@/lib/api/embedding";
 
 function toEmbedType(t: EntityType): EmbedEntityType | null {
   if (t === "note" || t === "task" || t === "project") return t;
-  if (t === "product") return "produto";
   return null;
 }
 

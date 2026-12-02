@@ -8,7 +8,9 @@ export function usePendingSuggestionCount() {
       const { count, error } = await supabase
         .from("link_suggestions")
         .select("id", { count: "exact", head: true })
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .neq("source_type", "produto")
+        .neq("target_type", "produto");
       if (error) throw error;
       return count ?? 0;
     },
