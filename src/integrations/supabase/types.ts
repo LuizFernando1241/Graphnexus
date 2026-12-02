@@ -25,6 +25,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content_hash: string
           content_preview?: string | null
@@ -58,6 +59,7 @@ export type Database = {
           target_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -94,6 +96,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -136,6 +139,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           archived?: boolean
           color?: string | null
@@ -180,6 +184,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           archived?: boolean
           cover_color?: string | null
@@ -234,6 +239,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cnpj?: string | null
           created_at?: string
@@ -271,6 +277,7 @@ export type Database = {
           produto_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           entity_id: string
@@ -312,6 +319,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cnpj?: string | null
           contato?: string | null
@@ -354,6 +362,7 @@ export type Database = {
           timestamp: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           event: string
           field?: string | null
@@ -388,40 +397,41 @@ export type Database = {
       }
       radar_parametros: {
         Row: {
-          auto_descarte: Json
-          decisao_thresholds: Json
-          descartes_extras: Json
-          faixas: Json
+          auto_descarte: NonNullable<Json>
+          decisao_thresholds: NonNullable<Json>
+          descartes_extras: NonNullable<Json>
+          faixas: NonNullable<Json>
           id: string
-          pilares_extras: Json
-          pilares_visibilidade: Json
+          pilares_extras: NonNullable<Json>
+          pilares_visibilidade: NonNullable<Json>
           updated_at: string
           user_id: string
-          weights: Json
+          weights: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
-          auto_descarte?: Json
-          decisao_thresholds?: Json
-          descartes_extras?: Json
-          faixas?: Json
+          auto_descarte?: NonNullable<Json>
+          decisao_thresholds?: NonNullable<Json>
+          descartes_extras?: NonNullable<Json>
+          faixas?: NonNullable<Json>
           id?: string
-          pilares_extras?: Json
-          pilares_visibilidade?: Json
+          pilares_extras?: NonNullable<Json>
+          pilares_visibilidade?: NonNullable<Json>
           updated_at?: string
           user_id: string
-          weights?: Json
+          weights?: NonNullable<Json>
         }
         Update: {
-          auto_descarte?: Json
-          decisao_thresholds?: Json
-          descartes_extras?: Json
-          faixas?: Json
+          auto_descarte?: NonNullable<Json>
+          decisao_thresholds?: NonNullable<Json>
+          descartes_extras?: NonNullable<Json>
+          faixas?: NonNullable<Json>
           id?: string
-          pilares_extras?: Json
-          pilares_visibilidade?: Json
+          pilares_extras?: NonNullable<Json>
+          pilares_visibilidade?: NonNullable<Json>
           updated_at?: string
           user_id?: string
-          weights?: Json
+          weights?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -449,10 +459,11 @@ export type Database = {
           status_compra: string
           updated_at: string
           user_id: string
-          valores_custom: Json
+          valores_custom: NonNullable<Json>
           vendas_mes: number | null
           visitas_mes: number | null
         }
+        ComputedFields: never
         Insert: {
           concorrentes_full?: number | null
           copia_de?: string | null
@@ -476,7 +487,7 @@ export type Database = {
           status_compra?: string
           updated_at?: string
           user_id: string
-          valores_custom?: Json
+          valores_custom?: NonNullable<Json>
           vendas_mes?: number | null
           visitas_mes?: number | null
         }
@@ -503,7 +514,7 @@ export type Database = {
           status_compra?: string
           updated_at?: string
           user_id?: string
-          valores_custom?: Json
+          valores_custom?: NonNullable<Json>
           vendas_mes?: number | null
           visitas_mes?: number | null
         }
@@ -534,11 +545,12 @@ export type Database = {
           recurrence_parent_id: string | null
           recurrence_rule: string | null
           status: string
-          subtasks: Json
+          subtasks: NonNullable<Json>
           title: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           archived?: boolean
           completed_at?: string | null
@@ -555,7 +567,7 @@ export type Database = {
           recurrence_parent_id?: string | null
           recurrence_rule?: string | null
           status?: string
-          subtasks?: Json
+          subtasks?: NonNullable<Json>
           title?: string
           updated_at?: string
           user_id?: string
@@ -576,7 +588,7 @@ export type Database = {
           recurrence_parent_id?: string | null
           recurrence_rule?: string | null
           status?: string
-          subtasks?: Json
+          subtasks?: NonNullable<Json>
           title?: string
           updated_at?: string
           user_id?: string
@@ -592,11 +604,15 @@ export type Database = {
           project_id: string | null
           total_tasks_recursive: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
     Functions: {
-      auto_triage_tasks: { Args: never; Returns: undefined }
+      auto_triage_tasks: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       match_entities: {
         Args: {
           exclude_id?: string
