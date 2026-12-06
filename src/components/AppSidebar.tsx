@@ -10,7 +10,7 @@ import { ResizeHandle } from "@/components/ui/ResizeHandle";
 import { usePendingSuggestionCount } from "@/hooks/useSuggestionCount";
 
 const navItems = [
-  { title: "Dashboard", url: "/", icon: Home },
+  { title: "Início", url: "/", icon: Home },
   { title: "Notas", url: "/notes", icon: StickyNote },
   { title: "Tarefas", url: "/tasks", icon: CheckSquare },
   { title: "Projetos", url: "/projects", icon: FolderKanban },

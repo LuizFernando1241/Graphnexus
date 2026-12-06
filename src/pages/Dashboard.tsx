@@ -298,13 +298,15 @@ export default function Dashboard() {
               ) : (
                 <div className="flex flex-col gap-1.5">
                   {allDueTasks.slice(0, 7).map((task) => {
-                    const due = new Date(`${task.due_date}T00:00:00`);
+                    const dueDate = task.due_date;
+                    if (!dueDate) return null;
+                    const due = new Date(`${dueDate}T00:00:00`);
                     const overdue = isBefore(due, startOfDay(new Date()));
                     return (
                       <SwipeableItem
                         key={task.id}
                         onSwipeRight={() => completeRecurring.mutate(task)}
-                        onSwipeLeft={() => postponeMutation.mutate({ id: task.id, dueDate: task.due_date! })}
+                        onSwipeLeft={() => postponeMutation.mutate({ id: task.id, dueDate })}
                         rightIcon={Check}
                         leftIcon={ClockIcon}
                         rightBgColor="bg-success"

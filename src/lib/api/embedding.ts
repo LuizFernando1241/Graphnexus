@@ -45,6 +45,8 @@ export async function fetchPendingSuggestions(): Promise<LinkSuggestion[]> {
     .from("link_suggestions")
     .select("*")
     .eq("status", "pending")
+    .in("source_type", ["note", "task", "project"])
+    .in("target_type", ["note", "task", "project"])
     .order("score", { ascending: false })
     .limit(100);
   if (error) throw error;
