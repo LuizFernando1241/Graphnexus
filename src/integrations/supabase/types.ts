@@ -544,6 +544,7 @@ export type Database = {
           recurrence_end_date: string | null
           recurrence_parent_id: string | null
           recurrence_rule: string | null
+          recurrence_source_id: string | null
           status: string
           subtasks: NonNullable<Json>
           title: string
@@ -566,6 +567,7 @@ export type Database = {
           recurrence_end_date?: string | null
           recurrence_parent_id?: string | null
           recurrence_rule?: string | null
+          recurrence_source_id?: string | null
           status?: string
           subtasks?: NonNullable<Json>
           title?: string
@@ -587,6 +589,7 @@ export type Database = {
           recurrence_end_date?: string | null
           recurrence_parent_id?: string | null
           recurrence_rule?: string | null
+          recurrence_source_id?: string | null
           status?: string
           subtasks?: NonNullable<Json>
           title?: string
@@ -609,8 +612,17 @@ export type Database = {
       }
     }
     Functions: {
+      accept_link_suggestion: { Args: { p_id: string }; Returns: undefined }
       auto_triage_tasks: {
         Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      complete_recurring_task: {
+        Args: { p_id: string; p_today?: string }
+        Returns: string
+      }
+      delete_owned_entity: {
+        Args: { p_id: string; p_type: string }
         Returns: undefined
       }
       match_entities: {
@@ -626,6 +638,24 @@ export type Database = {
           entity_type: string
           similarity: number
         }[]
+      }
+      next_recurrence_date: {
+        Args: {
+          p_base: string
+          p_days: number[]
+          p_rule: string
+          p_today?: string
+        }
+        Returns: string
+      }
+      owns_active_entity: {
+        Args: {
+          p_id: string
+          p_include_archived?: boolean
+          p_owner: string
+          p_type: string
+        }
+        Returns: boolean
       }
       upsert_entity_embedding: {
         Args: {

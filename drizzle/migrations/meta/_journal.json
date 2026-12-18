@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797566253902,
+      "tag": "0000_backend_integrity_and_atomic_operations",
+      "breakpoints": true
+    }
+  ]
+}

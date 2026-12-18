@@ -10,3 +10,12 @@
 ## Validação
 
 Captura criada e relida após recarregar, em conta de teste. Início conferido com dados reais apenas em leitura e em tela de celular sem transbordamento horizontal. Teste de progresso bidirecional passou. Totais originais preservados: 53 notas, 132 tarefas, 8 projetos, 51 vínculos. Nenhuma migração ou exclusão de dados foi executada.
+
+# Conclusão da auditoria do backend
+
+- [ ] Proteger e validar todas as entradas da IA; corrigir datas e índices de vínculos.
+- [ ] Restaurar triagem segura, proteger destinos e hierarquia, adicionar índices.
+- [ ] Tornar exclusão solicitada, aceitação de sugestões e recorrência transacionais.
+- [ ] Filtrar contexto órfão/arquivado, buscar candidatos no banco e informar falhas reais.
+- [ ] Isolar cache por conta e evitar sobrescrita de indexação desatualizada.
+- [ ] Publicar funções, executar testes e conferir preservação dos registros.
