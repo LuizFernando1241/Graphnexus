@@ -1,12 +1,12 @@
+import { captureSchema } from '../_shared/http.ts';
+import { normalizeDate, normalizeLinkIndex, normalizeRecurrence } from '../_shared/validation.ts';
 // Edge function: "Caixa" — captura inteligente.
 // Fase 1: classificar (o que é nota, o que é tarefa, o que é projeto).
 // Fase 2: formatar cada item no formato próprio do seu tipo.
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { authenticatedClient, readBody, corsHeaders, safeError, z } from '../_shared/http.ts';
+import { chat, gatewayFailure, type ChatFields } from '../_shared/gateway.ts';
+
 
 interface ProjectLite {
   id: string;
@@ -80,30 +80,15 @@ function normalizeTime(v: unknown): string | null {
   return `${p(h)}:${p(mi)}:${p(se)}`;
 }
 
-function normalizeDate(v: unknown): string | null {
-  const s = cleanStr(v, 10);
-  if (!s || !DATE_RE.test(s)) return null;
-  const d = new Date(`${s}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return null;
-  return s;
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const body = (await req.json()) as ReqBody;
-    if (!body?.text || typeof body.text !== "string") {
-      return json({ error: "Invalid text" }, 400);
-    }
-    if (body.text.length > 4000) {
-      return json({ error: "Text too long" }, 400);
-    }
+    await authenticatedClient(req);
+    const body = await readBody(req, captureSchema);
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) return json({ error: "LOVABLE_API_KEY missing" }, 500);
-
-    const today = body.today || new Date().toISOString().slice(0, 10);
+    const today = normalizeDate(body.today) || new Date().toISOString().slice(0, 10);
     const nowIso = body.now || new Date().toISOString();
     const tz = body.timezone || "America/Sao_Paulo";
 
@@ -181,7 +166,7 @@ ${projectList || "(nenhum)"}
 
 Sempre responda chamando a tool "capture_drafts". Não escreva texto fora da tool.`;
 
-    const tools = [
+    const tools: ChatFields["tools"] = [
       {
         type: "function",
         function: {
@@ -253,32 +238,10 @@ Sempre responda chamando a tool "capture_drafts". Não escreva texto fora da too
       },
     ];
 
-    const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: body.text },
-        ],
-        tools,
-        tool_choice: { type: "function", function: { name: "capture_drafts" } },
-      }),
+    const data = await chat({
+      messages: [{ role: "system", content: systemPrompt }, { role: "user", content: body.text }],
+      tools, tool_choice: { type: "function", function: { name: "capture_drafts" } },
     });
-
-    if (resp.status === 429) return json({ error: "rate_limited" }, 429);
-    if (resp.status === 402) return json({ error: "payment_required" }, 402);
-    if (!resp.ok) {
-      const t = await resp.text();
-      console.error("capture gateway error", resp.status, t);
-      return json({ error: "ai_gateway_error" }, 502);
-    }
-
-    const data = await resp.json();
     const call = data.choices?.[0]?.message?.tool_calls?.[0];
     if (!call?.function?.arguments) return json({ error: "no_tool_call" }, 502);
 
@@ -286,7 +249,7 @@ Sempre responda chamando a tool "capture_drafts". Não escreva texto fora da too
     try {
       parsed = JSON.parse(call.function.arguments);
     } catch (_e) {
-      console.error("capture parse error", call.function.arguments);
+      console.error("capture parse error");
       return json({ error: "invalid_ai_response" }, 502);
     }
 
@@ -354,7 +317,7 @@ Sempre responda chamando a tool "capture_drafts". Não escreva texto fora da too
 
 
       const rule = cleanStr(r.recurrence_rule, 64);
-      const recurrence_rule = rule && /^every:\d+:(day|week|month|custom_days)$/.test(rule) ? rule : null;
+      const recurrence_rule = normalizeRecurrence(rule);
       const recurrence_days = recurrence_rule?.endsWith("custom_days") && Array.isArray(r.recurrence_days)
         ? (r.recurrence_days as unknown[])
             .map((n) => Number(n))
@@ -370,9 +333,7 @@ Sempre responda chamando a tool "capture_drafts". Não escreva texto fora da too
             .map((t) => ({ title: t }))
         : [];
 
-      const linkedIdx = Number(r.linked_to_index);
-      const linked_to_index =
-        Number.isInteger(linkedIdx) && linkedIdx >= 0 && linkedIdx < rawDrafts.length ? linkedIdx : null;
+      const linked_to_index = normalizeLinkIndex(r.linked_to_index, rawDrafts.length);
 
       return {
         kind: "task" as const,
@@ -414,9 +375,8 @@ Sempre responda chamando a tool "capture_drafts". Não escreva texto fora da too
     });
 
 
-    return json({ drafts: finalDrafts, confidence: parsed.confidence ?? null });
+    return json({ drafts: finalDrafts, confidence: typeof parsed.confidence === "number" && Number.isFinite(parsed.confidence) ? Math.max(0, Math.min(1, parsed.confidence)) : null });
   } catch (e) {
-    console.error("capture error", e);
-    return json({ error: e instanceof Error ? e.message : "unknown" }, 500);
+    return gatewayFailure(e) ?? safeError(e);
   }
 });

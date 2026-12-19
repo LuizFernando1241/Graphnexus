@@ -1,11 +1,11 @@
+import { captureSchema } from '../_shared/http.ts';
+import { normalizeDate, normalizeRecurrence } from '../_shared/validation.ts';
 // Edge function: parse a free-form task description into structured fields
 // via the Lovable AI Gateway using tool calling.
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { authenticatedClient, readBody, corsHeaders, safeError, z } from '../_shared/http.ts';
+import { chat, gatewayFailure, type ChatFields } from '../_shared/gateway.ts';
+
 
 interface ProjectLite {
   id: string;
@@ -23,23 +23,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const body = (await req.json()) as RequestBody;
-    if (!body?.text || typeof body.text !== "string" || body.text.length > 1000) {
-      return new Response(JSON.stringify({ error: "Invalid text" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    await authenticatedClient(req);
+    const body = await readBody(req, captureSchema.extend({ text: z.string().trim().min(1).max(1000) }));
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      return new Response(JSON.stringify({ error: "LOVABLE_API_KEY missing" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const today = body.today || new Date().toISOString().slice(0, 10);
+    const today = normalizeDate(body.today) || new Date().toISOString().slice(0, 10);
     const tz = body.timezone || "America/Sao_Paulo";
     const projectList = (body.projects || [])
       .slice(0, 50)
@@ -62,7 +49,7 @@ Regras:
 - tags: array de strings (sem #), ou [].
 Sempre responda chamando a tool extract_task.`;
 
-    const tools = [
+    const tools: ChatFields["tools"] = [
       {
         type: "function",
         function: {
@@ -91,45 +78,10 @@ Sempre responda chamando a tool extract_task.`;
       },
     ];
 
-    const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: body.text },
-        ],
-        tools,
-        tool_choice: { type: "function", function: { name: "extract_task" } },
-      }),
+    const json = await chat({
+      messages: [{ role: "system", content: systemPrompt }, { role: "user", content: body.text }],
+      tools, tool_choice: { type: "function", function: { name: "extract_task" } },
     });
-
-    if (resp.status === 429) {
-      return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (resp.status === 402) {
-      return new Response(JSON.stringify({ error: "Payment required" }), {
-        status: 402,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (!resp.ok) {
-      const t = await resp.text();
-      console.error("AI gateway error", resp.status, t);
-      return new Response(JSON.stringify({ error: "AI gateway error" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const json = await resp.json();
     const call = json.choices?.[0]?.message?.tool_calls?.[0];
     if (!call?.function?.arguments) {
       return new Response(JSON.stringify({ error: "No tool call in response" }), {
@@ -141,28 +93,32 @@ Sempre responda chamando a tool extract_task.`;
     try {
       parsed = JSON.parse(call.function.arguments);
     } catch (e) {
-      console.error("Failed to parse tool args", call.function.arguments);
+      console.error("Failed to parse tool args");
       return new Response(JSON.stringify({ error: "Invalid AI response" }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Validate project_id against the provided list
-    if (parsed.project_id && body.projects) {
-      const valid = body.projects.some((p) => p.id === parsed.project_id);
-      if (!valid) parsed.project_id = null;
-    }
+    const parsedResult = z.object({
+      title: z.string().trim().min(1).max(200),
+      due_date: z.unknown().transform(normalizeDate), due_time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/).nullable().optional().catch(null),
+      status: z.enum(['backlog','todo','in_progress','done']).catch('todo'),
+      priority: z.enum(['none','low','medium','high','urgent']).catch('none'),
+      recurrence_rule: z.unknown().transform(normalizeRecurrence),
+      recurrence_days: z.array(z.number().int().min(0).max(6)).max(7).nullable().optional().catch(null),
+      project_id: z.string().uuid().nullable().optional().catch(null),
+      tags: z.array(z.string().max(32)).max(8).optional().catch([]),
+    }).safeParse(parsed);
+    if (!parsedResult.success) return new Response(JSON.stringify({ error: 'Invalid AI response' }), { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    parsed = parsedResult.data;
+    if (!body.projects?.some(p => p.id === parsed.project_id)) parsed.project_id = null;
 
     return new Response(JSON.stringify(parsed), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("parse-task-ai error", e);
-    return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    return gatewayFailure(e) ?? safeError(e);
   }
 });

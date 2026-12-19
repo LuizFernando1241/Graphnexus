@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      capture_requests: {
+        Row: {
+          request_id: string
+          result: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          request_id: string
+          result: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          request_id?: string
+          result?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: []
+      }
       entity_embeddings: {
         Row: {
           content_hash: string
@@ -44,6 +63,56 @@ export type Database = {
           entity_type?: string
           id?: string
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      entity_index_jobs: {
+        Row: {
+          entity_id: string
+          entity_type: string
+          entity_version: string
+          error_code: string | null
+          state: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          entity_id: string
+          entity_type: string
+          entity_version: string
+          error_code?: string | null
+          state?: string
+          user_id: string
+        }
+        Update: {
+          entity_id?: string
+          entity_type?: string
+          entity_version?: string
+          error_code?: string | null
+          state?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      entity_index_runs: {
+        Row: {
+          lease_id: string | null
+          lease_until: string | null
+          paused_reason: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          lease_id?: string | null
+          lease_until?: string | null
+          paused_reason?: string | null
+          user_id: string
+        }
+        Update: {
+          lease_id?: string | null
+          lease_until?: string | null
+          paused_reason?: string | null
           user_id?: string
         }
         Relationships: []
@@ -617,13 +686,47 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      begin_entity_index_run: {
+        Args: { p_all?: boolean; p_resume?: boolean }
+        Returns: string
+      }
+      commit_entity_index: {
+        Args: {
+          p_hash: string
+          p_id: string
+          p_lease: string
+          p_preview: string
+          p_type: string
+          p_vector: number[]
+          p_version: string
+        }
+        Returns: boolean
+      }
       complete_recurring_task: {
         Args: { p_id: string; p_today?: string }
         Returns: string
       }
+      create_capture_batch: {
+        Args: { p_drafts: Json; p_request_id: string }
+        Returns: Json
+      }
       delete_owned_entity: {
         Args: { p_id: string; p_type: string }
         Returns: undefined
+      }
+      link_suggestion_candidates: {
+        Args: {
+          p_id: string
+          p_limit?: number
+          p_min_score?: number
+          p_type: string
+        }
+        Returns: {
+          content_preview: string
+          entity_id: string
+          entity_type: string
+          similarity: number
+        }[]
       }
       match_entities: {
         Args: {

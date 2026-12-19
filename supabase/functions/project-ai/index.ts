@@ -1,9 +1,8 @@
+import { normalizeDate } from '../_shared/validation.ts';
 // Edge function: project AI tools (summary, milestones, status suggestion)
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { authenticatedClient, readBody, corsHeaders, safeError, z } from '../_shared/http.ts';
+import { chat, gatewayFailure, type ChatFields } from '../_shared/gateway.ts';
+
 
 interface TaskLite { title: string; status: string; due_date?: string | null }
 interface NoteLite { title: string }
@@ -35,13 +34,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const body = (await req.json()) as ReqBody;
-    if (!body?.type || !body?.project) return json({ error: "Invalid body" }, 400);
+    await authenticatedClient(req);
+    const body = await readBody(req, z.object({
+      type: z.enum(['summary','milestones','status']),
+      project: z.object({ title: z.string().max(200), description: z.string().max(8000).nullable().optional(), status: z.string().max(30), start_date: z.string().max(10).nullable().optional(), target_date: z.string().max(10).nullable().optional(), updated_at: z.string().max(40).nullable().optional() }),
+      tasks: z.array(z.object({ title: z.string().max(200), status: z.string().max(30), due_date: z.string().max(10).nullable().optional() })).max(100).optional(),
+      notes: z.array(z.object({ title: z.string().max(200) })).max(50).optional(), today: z.string().max(10).optional(),
+    }));
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) return json({ error: "LOVABLE_API_KEY missing" }, 500);
-
-    const today = body.today || new Date().toISOString().slice(0, 10);
+    const today = normalizeDate(body.today) || new Date().toISOString().slice(0, 10);
     const tasks = (body.tasks || []).slice(0, 100);
     const notes = (body.notes || []).slice(0, 50);
 
@@ -59,11 +60,10 @@ Deno.serve(async (req) => {
       `Hoje: ${today}`,
     ].filter(Boolean).join("\n\n");
 
-    let payload: Record<string, unknown>;
+    let payload: ChatFields;
 
     if (body.type === "summary") {
       payload = {
-        model: "google/gemini-3-flash-preview",
         messages: [
           { role: "system", content: "Você é um PM. Escreva em português, 3-5 linhas, tom executivo, factual. Sem markdown pesado. Inclua: progresso, foco atual, riscos/bloqueios se houver." },
           { role: "user", content: ctx },
@@ -71,7 +71,6 @@ Deno.serve(async (req) => {
       };
     } else if (body.type === "milestones") {
       payload = {
-        model: "google/gemini-3-flash-preview",
         messages: [
           { role: "system", content: "Você quebra projetos em milestones e tarefas acionáveis em português. Gere 3 a 6 milestones, cada um com 2 a 5 tarefas curtas e claras. Use o contexto fornecido." },
           { role: "user", content: ctx },
@@ -106,7 +105,6 @@ Deno.serve(async (req) => {
       };
     } else if (body.type === "status") {
       payload = {
-        model: "google/gemini-3-flash-preview",
         messages: [
           { role: "system", content: "Analise o projeto e sugira um status entre: active, paused, completed, archived. Responda chamando a tool." },
           { role: "user", content: ctx },
@@ -133,21 +131,7 @@ Deno.serve(async (req) => {
       return json({ error: "Invalid type" }, 400);
     }
 
-    const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    if (resp.status === 429) return json({ error: "Rate limit" }, 429);
-    if (resp.status === 402) return json({ error: "Payment required" }, 402);
-    if (!resp.ok) {
-      const t = await resp.text();
-      console.error("AI gateway error", resp.status, t);
-      return json({ error: "AI gateway error" }, 500);
-    }
-
-    const data = await resp.json();
+    const data = await chat(payload);
     const msg = data.choices?.[0]?.message;
 
     if (body.type === "summary") {
@@ -160,9 +144,13 @@ Deno.serve(async (req) => {
     let parsed: Record<string, unknown>;
     try { parsed = JSON.parse(call.function.arguments); }
     catch { return json({ error: "Invalid AI response" }, 502); }
-    return json(parsed);
+    const resultSchema = body.type === 'milestones'
+      ? z.object({ milestones: z.array(z.object({ title: z.string().min(1).max(200), tasks: z.array(z.string().min(1).max(200)).min(1).max(5) })).min(1).max(6) })
+      : z.object({ suggested_status: z.enum(['active','paused','completed','archived']), reason: z.string().max(2000) });
+    const validated = resultSchema.safeParse(parsed);
+    if (!validated.success) return json({ error: 'Invalid AI response' }, 502);
+    return json(validated.data);
   } catch (e) {
-    console.error("project-ai error", e);
-    return json({ error: e instanceof Error ? e.message : "Unknown" }, 500);
+    return gatewayFailure(e) ?? safeError(e);
   }
 });

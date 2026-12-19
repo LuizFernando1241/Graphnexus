@@ -1,13 +1,14 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
-import { get, set, del } from "idb-keyval";
+import { useMemo, useEffect } from "react";
+import { createAccountPersister } from "@/lib/scopedCache";
 import {
   createBrowserRouter,
   RouterProvider,
 } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { AppLayout } from "@/components/AppLayout";
 import { OfflineBanner } from "@/components/OfflineBanner";
@@ -27,7 +28,7 @@ import Login from "@/pages/Login";
 import Signup from "@/pages/Signup";
 import NotFound from "@/pages/NotFound";
 
-const queryClient = new QueryClient({
+function newQueryClient() { return new QueryClient({
   defaultOptions: {
     queries: {
       gcTime: 1000 * 60 * 60 * 24 * 7, // 7 days
@@ -41,19 +42,7 @@ const queryClient = new QueryClient({
   },
 });
 
-const IDB_KEY = "nexus_cache";
-
-const persister = {
-  persistClient: async (client: unknown) => {
-    await set(IDB_KEY, client);
-  },
-  restoreClient: async () => {
-    return await get(IDB_KEY);
-  },
-  removeClient: async () => {
-    await del(IDB_KEY);
-  },
-};
+}
 
 const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
@@ -84,16 +73,17 @@ const router = createBrowserRouter([
   { path: "*", element: <NotFound /> },
 ]);
 
-const App = () => (
-  <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 * 7 }}>
-    <TooltipProvider>
-      <AuthProvider>
-        <Sonner />
-        <OfflineBanner />
-        <RouterProvider router={router} />
-      </AuthProvider>
-    </TooltipProvider>
-  </PersistQueryClientProvider>
-);
-
+function AccountQueries() {
+  const { user, loading } = useAuth();
+  const userId = user?.id ?? null;
+  const queryClient = useMemo(() => newQueryClient(), [userId]);
+  const persister = useMemo(() => userId ? createAccountPersister(userId) : null, [userId]);
+  useEffect(() => () => { void queryClient.cancelQueries(); queryClient.clear(); }, [queryClient]);
+  if (loading) return null;
+  const content = <TooltipProvider><Sonner /><OfflineBanner /><RouterProvider router={router} /></TooltipProvider>;
+  return persister
+    ? <PersistQueryClientProvider key={userId} client={queryClient} persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 * 7 }}>{content}</PersistQueryClientProvider>
+    : <QueryClientProvider client={queryClient}>{content}</QueryClientProvider>;
+}
+const App = () => <AuthProvider><AccountQueries /></AuthProvider>;
 export default App;

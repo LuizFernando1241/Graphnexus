@@ -8,6 +8,20 @@
       "when": 1797566253902,
       "tag": "0000_backend_integrity_and_atomic_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797647049730,
+      "tag": "0001_atomic_capture_and_index_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797647178300,
+      "tag": "0002_bounded_suggestion_candidates",
+      "breakpoints": true
     }
   ]
 }

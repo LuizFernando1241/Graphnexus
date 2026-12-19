@@ -183,7 +183,6 @@ export async function updateTask(
 }
 
 export async function deleteTask(id: string) {
-  await supabase.from("entity_links").delete().or(`source_id.eq.${id},target_id.eq.${id}`);
-  const { error } = await supabase.from("tasks").delete().eq("id", id);
+  const { error } = await supabase.rpc("delete_owned_entity", { p_type: "task", p_id: id });
   if (error) throw error;
 }

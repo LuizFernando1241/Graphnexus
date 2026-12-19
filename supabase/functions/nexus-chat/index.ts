@@ -1,11 +1,8 @@
 // NexusBot: chat assistant with tools over user's notes/tasks/projects
 import { createClient } from "npm:@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
+import { authenticatedClient, readBody, chatSchema, corsHeaders, safeError } from '../_shared/http.ts';
+import { chat, embed, gatewayFailure, type ChatFields } from '../_shared/gateway.ts';
+import { boundedInteger } from '../_shared/validation.ts';
 
 interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -47,7 +44,7 @@ Seu papel:
 - Se não encontrar nada, diga claramente.
 - Hoje é ${TODAY()}.`;
 
-const tools = [
+const tools: ChatFields["tools"] = [
   {
     type: "function",
     function: {
@@ -140,21 +137,6 @@ function titleField(_type: string) {
   return "title";
 }
 
-async function embedQuery(query: string, apiKey: string): Promise<number[]> {
-  const r = await fetch("https://ai.gateway.lovable.dev/v1/embeddings", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "google/gemini-embedding-001",
-      input: query.slice(0, 2000),
-      dimensions: 1536,
-    }),
-  });
-  if (!r.ok) throw new Error(`embed failed ${r.status}`);
-  const j = await r.json();
-  return j?.data?.[0]?.embedding ?? [];
-}
-
 async function enrichEntities(
   supabase: ReturnType<typeof createClient>,
   rows: Array<{ entity_type: string; entity_id: string; content_preview?: string; similarity?: number }>,
@@ -168,12 +150,13 @@ async function enrichEntities(
   const titles: Record<string, string> = {};
   for (const [type, ids] of Object.entries(grouped)) {
     const tf = titleField(type);
-    const { data } = await supabase.from(TABLE[type]).select(`id, ${tf}`).in("id", ids);
+    const { data, error } = await supabase.from(TABLE[type]).select(`id, ${tf}`).eq("archived", false).in("id", ids);
+    if (error) throw error;
     (data || []).forEach((d: Record<string, unknown>) => {
       titles[`${type}:${d.id}`] = String(d[tf] ?? "(sem título)");
     });
   }
-  return rows.filter((r) => TABLE[r.entity_type]).map((r) => ({
+  return rows.filter((r) => TABLE[r.entity_type] && titles[`${r.entity_type}:${r.entity_id}`] !== undefined).map((r) => ({
     entity_type: r.entity_type,
     entity_id: r.entity_id,
     title: titles[`${r.entity_type}:${r.entity_id}`] ?? "(sem título)",
@@ -185,14 +168,13 @@ async function executeTool(
   name: string,
   args: Record<string, unknown>,
   supabase: ReturnType<typeof createClient>,
-  apiKey: string,
   collectedEntities: EntityRef[],
 ): Promise<unknown> {
   if (name === "semantic_search") {
-    const query = String(args.query || "");
-    const limit = Math.min(Number(args.limit) || 8, 20);
+    const query = typeof args.query === "string" ? args.query.slice(0,2000) : "";
+    const limit = boundedInteger(args.limit, 8, 20);
     if (!query.trim()) return { error: "empty query" };
-    const emb = await embedQuery(query, apiKey);
+    const emb = await embed(query);
     const { data, error } = await supabase.rpc("match_entities", {
       query_embedding: emb,
       match_count: limit,
@@ -227,7 +209,7 @@ async function executeTool(
 
   if (name === "list_recent") {
     const type = String(args.entity_type || "");
-    const limit = Math.min(Number(args.limit) || 10, 30);
+    const limit = boundedInteger(args.limit, 10, 30);
     if (!TABLE[type]) return { error: "invalid type" };
     const tf = titleField(type);
     const selectCols = type === "task"
@@ -238,6 +220,7 @@ async function executeTool(
     const { data, error } = await supabase
       .from(TABLE[type])
       .select(selectCols)
+      .eq("archived", false)
       .order("updated_at", { ascending: false })
       .limit(limit);
     if (error) return { error: error.message };
@@ -256,7 +239,8 @@ async function executeTool(
       .from("tasks")
       .select("id, title, due_date, status, priority")
       .lt("due_date", TODAY())
-      .not("status", "in", "(done,archived,cancelled)")
+      .eq("archived", false)
+      .not("status", "in", "(done,cancelled)")
       .order("due_date", { ascending: true })
       .limit(50);
     if (error) return { error: error.message };
@@ -271,7 +255,7 @@ async function executeTool(
   }
 
   if (name === "list_upcoming_tasks") {
-    const days = Math.min(Number(args.days) || 7, 60);
+    const days = boundedInteger(args.days, 7, 60);
     const future = new Date();
     future.setDate(future.getDate() + days);
     const end = future.toISOString().slice(0, 10);
@@ -280,7 +264,8 @@ async function executeTool(
       .select("id, title, due_date, status, priority")
       .gte("due_date", TODAY())
       .lte("due_date", end)
-      .not("status", "in", "(done,archived,cancelled)")
+      .eq("archived", false)
+      .not("status", "in", "(done,cancelled)")
       .order("due_date", { ascending: true })
       .limit(50);
     if (error) return { error: error.message };
@@ -297,7 +282,7 @@ async function executeTool(
   if (name === "suggest_links") {
     const type = String(args.entity_type || "");
     const id = String(args.entity_id || "");
-    const limit = Math.min(Number(args.limit) || 5, 15);
+    const limit = boundedInteger(args.limit, 5, 15);
     if (!TABLE[type] || !id) return { error: "invalid args" };
     // Get the entity's own embedding to use as query vector
     const { data: emb } = await supabase
@@ -326,27 +311,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) return json({ error: "Missing auth" }, 401);
-
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } },
-    );
-    const { data: userData, error: userErr } = await supabase.auth.getUser();
-    if (userErr || !userData.user) return json({ error: "Unauthorized" }, 401);
-
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) return json({ error: "LOVABLE_API_KEY missing" }, 500);
-
-    const { messages: clientMessages } = (await req.json()) as {
-      messages: Array<{ role: string; content: string }>;
-    };
-
-    if (!Array.isArray(clientMessages) || clientMessages.length === 0) {
-      return json({ error: "messages required" }, 400);
-    }
+    const { client: supabase } = await authenticatedClient(req);
+    const { messages: clientMessages } = await readBody(req, chatSchema);
 
     const messages: ChatMessage[] = [
       { role: "system", content: SYSTEM_PROMPT },
@@ -360,26 +326,7 @@ Deno.serve(async (req) => {
     const MAX_STEPS = 6;
 
     for (let step = 0; step < MAX_STEPS; step++) {
-      const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "google/gemini-3-flash-preview",
-          messages,
-          tools,
-          tool_choice: step === MAX_STEPS - 1 ? "none" : "auto",
-        }),
-      });
-
-      if (aiResp.status === 429) return json({ error: "Limite de uso atingido. Tente novamente em instantes." }, 429);
-      if (aiResp.status === 402) return json({ error: "Créditos esgotados. Adicione créditos no workspace." }, 402);
-      if (!aiResp.ok) {
-        const t = await aiResp.text();
-        console.error("AI gateway error", aiResp.status, t);
-        return json({ error: "Falha no gateway de IA" }, 500);
-      }
-
-      const aiJson = await aiResp.json();
+      const aiJson = await chat({ messages, tools, tool_choice: step === MAX_STEPS - 1 ? "none" : "auto" });
       const choice = aiJson?.choices?.[0]?.message;
       if (!choice) return json({ error: "Resposta inválida" }, 500);
 
@@ -403,18 +350,19 @@ Deno.serve(async (req) => {
       }
 
       // Execute tools
-      for (const tc of toolCalls) {
+      for (const tc of toolCalls.slice(0, 8)) {
         let args: Record<string, unknown> = {};
         try {
-          args = JSON.parse(tc.function.arguments || "{}");
+          const parsed: unknown = JSON.parse(tc.function.arguments || "{}");
+          args = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
         } catch {
           args = {};
         }
         let result: unknown;
         try {
-          result = await executeTool(tc.function.name, args, supabase, apiKey, collectedEntities);
+          result = await executeTool(tc.function.name, args, supabase, collectedEntities);
         } catch (e) {
-          result = { error: e instanceof Error ? e.message : "tool error" };
+          result = { error: "Não foi possível consultar os dados." };
         }
         messages.push({
           role: "tool",
@@ -430,7 +378,6 @@ Deno.serve(async (req) => {
       entities: collectedEntities.slice(0, 20),
     });
   } catch (e) {
-    console.error("nexus-chat error", e);
-    return json({ error: e instanceof Error ? e.message : "Unknown" }, 500);
+    return gatewayFailure(e) ?? safeError(e);
   }
 });
